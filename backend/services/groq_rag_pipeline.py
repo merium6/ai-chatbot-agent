@@ -25,8 +25,8 @@ class GroqRAGPipeline:
     async def generate_response(
         self, 
         query: str, 
-        session_id: str = "default",
-        chat_history: List[Dict[str, str]] = None
+        chat_history: List[Dict[str, str]] = None,
+        session_id: str = "default"
     ) -> AsyncGenerator[str, None]:
         """Generate streaming response using Groq API"""
         try:
@@ -112,10 +112,13 @@ class GroqRAGPipeline:
             if session_id not in self.chat_history:
                 self.chat_history[session_id] = []
             
+            # Add user message
             self.chat_history[session_id].append({
                 "role": "user",
                 "content": query
             })
+            
+            # Add assistant response
             self.chat_history[session_id].append({
                 "role": "assistant",
                 "content": full_response
@@ -124,9 +127,11 @@ class GroqRAGPipeline:
         except requests.exceptions.Timeout:
             yield "I'm sorry, the request timed out. Please try again."
         except requests.exceptions.RequestException as e:
-            yield f"I'm sorry, there was a connection error. Please try again later."
+            yield f"I'm sorry, there was a connection error: {str(e)}. Please check your internet connection and try again."
+        except ValueError as e:
+            yield f"Configuration error: {str(e)}"
         except Exception as e:
-            yield f"I apologize, but I encountered an error. Please try again."
+            yield f"I apologize, but I encountered an error: {str(e)}. Please try again."
     
     def get_chat_history(self, session_id: str = "default") -> List[Dict[str, str]]:
         """Get chat history for a session"""
@@ -140,6 +145,9 @@ class GroqRAGPipeline:
     async def test_connection(self) -> bool:
         """Test if Groq API is working"""
         try:
+            if not self.groq_api_key:
+                return False
+                
             test_payload = {
                 "model": self.model,
                 "messages": [{"role": "user", "content": "Hello"}],
@@ -159,5 +167,15 @@ class GroqRAGPipeline:
             )
             
             return response.status_code == 200
-        except:
+        except Exception as e:
+            print(f"Groq API connection test failed: {str(e)}")
             return False
+    
+    def get_api_status(self) -> dict:
+        """Get detailed API status information"""
+        return {
+            "api_key_configured": bool(self.groq_api_key),
+            "api_key_length": len(self.groq_api_key) if self.groq_api_key else 0,
+            "model": self.model,
+            "url": self.groq_url
+        }
