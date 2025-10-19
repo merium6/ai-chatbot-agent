@@ -3,14 +3,15 @@ Configuration management for the RAG AI Agent
 Handles environment variables and settings
 """
 
-from pydantic import BaseSettings
+from pydantic_settings import BaseSettings
 from typing import Optional
 import os
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables"""
     
-    # OpenAI Configuration
+    # AI Provider Configuration
+    groq_api_key: str = ""
     openai_api_key: str = ""
     
     # Pinecone Configuration
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
     debug: bool = False
     max_tokens: int = 1000
     temperature: float = 0.7
+    ai_provider: str = "groq"  # "groq" or "openai"
     
     class Config:
         env_file = ".env"
@@ -43,10 +45,14 @@ def get_settings() -> Settings:
 def validate_settings() -> bool:
     """Validate that all required settings are present"""
     settings = get_settings()
-    required_vars = [
-        settings.openai_api_key,
-        settings.pinecone_api_key,
-        settings.pinecone_environment,
-        settings.redis_url
-    ]
-    return all(var for var in required_vars)
+    
+    # Check AI provider configuration
+    if settings.ai_provider == "groq":
+        ai_key_valid = bool(settings.groq_api_key)
+    else:
+        ai_key_valid = bool(settings.openai_api_key)
+    
+    # For now, we'll make Redis optional since we can use in-memory storage
+    redis_valid = True  # bool(settings.redis_url)
+    
+    return ai_key_valid and redis_valid

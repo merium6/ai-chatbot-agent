@@ -88,22 +88,38 @@ class RAGPipeline:
         query: str, 
         chat_history: List[Dict[str, str]] = None
     ) -> AsyncGenerator[str, None]:
-        """Generate streaming response using RAG pipeline"""
+        """Generate streaming response using RAG pipeline with enhanced context"""
         try:
-            # Prepare chat history for memory
-            if chat_history:
-                for message in chat_history:
+            # Clear previous memory to avoid context pollution
+            self.qa_chain.memory.clear()
+            
+            # Prepare chat history for memory with context awareness
+            if chat_history and len(chat_history) > 0:
+                # Only use recent history to maintain context without overwhelming
+                recent_history = chat_history[-10:]  # Last 10 messages
+                
+                for message in recent_history:
                     if message["role"] == "user":
                         self.qa_chain.memory.chat_memory.add_user_message(message["content"])
                     elif message["role"] == "assistant":
                         self.qa_chain.memory.chat_memory.add_ai_message(message["content"])
             
-            # Generate response
-            response = self.qa_chain({"query": query})
+            # Enhanced query with context awareness
+            enhanced_query = self._enhance_query_with_context(query, chat_history)
             
-            # Stream the response
+            # Generate response
+            response = self.qa_chain({"query": enhanced_query})
+            
+            # Stream the response with better formatting
             if isinstance(response, dict) and "result" in response:
                 result = response["result"]
+                
+                # Check if we have source documents for better responses
+                source_docs = response.get("source_documents", [])
+                if source_docs:
+                    # Add context about sources if available
+                    result = self._add_source_context(result, source_docs)
+                
                 # Split into chunks for streaming effect
                 words = result.split()
                 for i, word in enumerate(words):
@@ -111,10 +127,49 @@ class RAGPipeline:
                     if i % 3 == 0:  # Small delay every 3 words
                         await asyncio.sleep(0.05)
             else:
-                yield "I couldn't generate a response."
+                # Fallback response with helpful context
+                yield "I'm here to help! I can assist you with various topics including technology, programming, AI, and general knowledge. Could you please rephrase your question or ask about something specific?"
                 
         except Exception as e:
-            yield f"Error generating response: {str(e)}"
+            yield f"I apologize, but I encountered an error while processing your request. Please try again or ask a different question."
+    
+    def _enhance_query_with_context(self, query: str, chat_history: List[Dict[str, str]] = None) -> str:
+        """Enhance query with context from chat history"""
+        if not chat_history or len(chat_history) == 0:
+            return query
+        
+        # Extract recent context
+        recent_context = []
+        for message in chat_history[-3:]:  # Last 3 messages for context
+            if message["role"] == "user":
+                recent_context.append(f"Previous question: {message['content']}")
+            elif message["role"] == "assistant":
+                recent_context.append(f"Previous answer: {message['content'][:100]}...")
+        
+        if recent_context:
+            context_str = " ".join(recent_context)
+            return f"Context: {context_str}. Current question: {query}"
+        
+        return query
+    
+    def _add_source_context(self, result: str, source_docs: List) -> str:
+        """Add context about source documents to the response"""
+        if not source_docs:
+            return result
+        
+        # Extract topics from source documents
+        topics = set()
+        for doc in source_docs:
+            metadata = getattr(doc, 'metadata', {})
+            topic = metadata.get('topic', '')
+            if topic:
+                topics.add(topic)
+        
+        if topics:
+            topic_list = ", ".join(list(topics)[:3])  # Limit to 3 topics
+            result += f"\n\n(This information is based on knowledge about: {topic_list})"
+        
+        return result
     
     async def add_documents(self, documents: List[str], metadatas: List[Dict] = None):
         """Add documents to the vector store"""
