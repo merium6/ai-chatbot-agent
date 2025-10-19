@@ -12,8 +12,7 @@ import uuid
 from datetime import datetime
 
 from services.groq_rag_pipeline import GroqRAGPipeline
-from services.memory_manager import MemoryManager
-from services.data_loader import data_loader
+from services.simple_memory_manager import SimpleMemoryManager
 from utils.config import get_settings
 
 # Initialize router
@@ -21,7 +20,7 @@ chat_router = APIRouter()
 
 # Initialize services
 rag_pipeline = GroqRAGPipeline()
-memory_manager = MemoryManager()
+memory_manager = SimpleMemoryManager()
 
 class ChatMessage(BaseModel):
     """Chat message model"""
@@ -121,23 +120,6 @@ async def clear_chat_history(session_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error clearing chat history: {str(e)}")
 
-@chat_router.post("/chat/documents")
-async def add_documents(request: Dict[str, Any]):
-    """Add documents to the vector store"""
-    try:
-        documents = request.get("documents", [])
-        metadatas = request.get("metadatas", [])
-        
-        if not documents:
-            raise HTTPException(status_code=400, detail="No documents provided")
-        
-        await rag_pipeline.add_documents(documents, metadatas)
-        
-        return {"message": f"Successfully added {len(documents)} documents"}
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error adding documents: {str(e)}")
-
 @chat_router.get("/chat/session/{session_id}")
 async def get_session_info(session_id: str):
     """Get session information"""
@@ -146,84 +128,3 @@ async def get_session_info(session_id: str):
         return info
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error retrieving session info: {str(e)}")
-
-# Knowledge Base Management Endpoints
-
-@chat_router.post("/knowledge/load-sample")
-async def load_sample_documents():
-    """Load sample documents into the knowledge base"""
-    try:
-        result = await data_loader.load_sample_documents()
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error loading sample documents: {str(e)}")
-
-@chat_router.post("/knowledge/load-category/{category}")
-async def load_documents_by_category(category: str):
-    """Load documents by category"""
-    try:
-        result = await data_loader.load_documents_by_category(category)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error loading documents by category: {str(e)}")
-
-@chat_router.post("/knowledge/load-language/{language}")
-async def load_documents_by_language(language: str):
-    """Load documents by language"""
-    try:
-        result = await data_loader.load_documents_by_language(language)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error loading documents by language: {str(e)}")
-
-@chat_router.post("/knowledge/add-custom")
-async def add_custom_documents(request: Dict[str, Any]):
-    """Add custom documents to the knowledge base"""
-    try:
-        documents = request.get("documents", [])
-        metadatas = request.get("metadatas", [])
-        
-        if not documents:
-            raise HTTPException(status_code=400, detail="No documents provided")
-        
-        result = await data_loader.add_custom_documents(documents, metadatas)
-        return result
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error adding custom documents: {str(e)}")
-
-@chat_router.get("/knowledge/stats")
-async def get_knowledge_stats():
-    """Get knowledge base statistics"""
-    try:
-        stats = data_loader.get_document_stats()
-        return stats
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error retrieving knowledge stats: {str(e)}")
-
-@chat_router.get("/knowledge/categories")
-async def get_available_categories():
-    """Get available document categories"""
-    try:
-        categories = data_loader.get_available_categories()
-        return {"categories": categories}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error retrieving categories: {str(e)}")
-
-@chat_router.get("/knowledge/languages")
-async def get_available_languages():
-    """Get available document languages"""
-    try:
-        languages = data_loader.get_available_languages()
-        return {"languages": languages}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error retrieving languages: {str(e)}")
-
-@chat_router.get("/knowledge/topics")
-async def get_available_topics():
-    """Get available document topics"""
-    try:
-        topics = data_loader.get_available_topics()
-        return {"topics": topics}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error retrieving topics: {str(e)}")

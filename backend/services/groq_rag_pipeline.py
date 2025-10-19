@@ -13,8 +13,11 @@ class GroqRAGPipeline:
     """Simplified RAG Pipeline using Groq API"""
     
     def __init__(self):
-        self.settings = get_settings()
-        self.groq_api_key = self.settings.groq_api_key
+        # Use direct environment variable instead of settings
+        import os
+        self.groq_api_key = os.getenv("GROQ_API_KEY")
+        if not self.groq_api_key:
+            raise ValueError("GROQ_API_KEY environment variable is not set. Please set it in your .env file.")
         self.groq_url = "https://api.groq.com/openai/v1/chat/completions"
         self.model = "llama-3.1-8b-instant"  # Fast and free model
         self.chat_history = {}  # In-memory storage for chat history
@@ -54,8 +57,8 @@ class GroqRAGPipeline:
             payload = {
                 "model": self.model,
                 "messages": messages,
-                "temperature": self.settings.temperature,
-                "max_tokens": self.settings.max_tokens,
+                "temperature": 0.7,
+                "max_tokens": 1000,
                 "stream": True
             }
             
@@ -74,7 +77,14 @@ class GroqRAGPipeline:
             )
             
             if response.status_code != 200:
-                yield f"Error: Unable to connect to AI service (Status: {response.status_code})"
+                error_detail = f"Groq API error (Status: {response.status_code})"
+                try:
+                    error_data = response.json()
+                    if 'error' in error_data:
+                        error_detail += f": {error_data['error'].get('message', 'Unknown error')}"
+                except:
+                    pass
+                yield f"Error: {error_detail}. Please check your GROQ_API_KEY configuration."
                 return
             
             # Stream the response
